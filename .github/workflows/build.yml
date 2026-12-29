@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP_FILE="AuraClient-Fabric-1.21.4-merged-killaura-source.zip"
+                    ZIP_FILE="AuraClient-Fabric-1.21.4-AirStuck-LocalDelay-source.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
             echo "Project ZIP not found: $ZIP_FILE"
