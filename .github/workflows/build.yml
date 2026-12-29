@@ -1,4 +1,5 @@
 
+
 name: Build Aura Client JAR
 
 on:
@@ -28,43 +29,58 @@ jobs:
         with:
           gradle-version: '8.11'
 
-      - name: Install unzip
-        run: sudo apt-get update && sudo apt-get install -y unzip
-
-      - name: Extract exact project
+      - name: Extract project
         shell: bash
         run: |
           set -euo pipefail
 
-                    ZIP_FILE="AuraClient-Fabric-1.21.4-AirStuck-LocalDelay-source.zip"
+          ZIP_FILE="AuraClient-Fabric-1.21.4-AirStuck-LocalDelay-source.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "Project ZIP not found: $ZIP_FILE"
+            echo "ZIP not found: $ZIP_FILE"
+            ls -la
             exit 1
           fi
 
           mkdir extracted-project
           unzip -q "$ZIP_FILE" -d extracted-project
 
-          PROJECT_DIR="$(find extracted-project -name build.gradle -printf '%h\n' -quit)"
+          BUILD_FILE=$(find extracted-project -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)
 
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "build.gradle not found"
+          if [ -z "$BUILD_FILE" ]; then
+            echo "Gradle build file not found"
             exit 1
           fi
 
+          PROJECT_DIR="$(dirname "$BUILD_FILE")"
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+          echo "Project found: $PROJECT_DIR"
+
       - name: Build mod
-        run: gradle -p "$PROJECT_DIR" clean build
+        run: |
+          gradle -p "$PROJECT_DIR" clean build
+
+      - name: Prepare JAR
+        run: |
+          mkdir -p artifact
+
+          find "$PROJECT_DIR/build/libs" \
+            -maxdepth 1 \
+            -type f \
+            -name '*.jar' \
+            ! -name '*-sources.jar' \
+            -exec cp {} artifact/ \;
+
+          if [ -z "$(ls -A artifact)" ]; then
+            echo "No JAR files generated"
+            exit 1
+          fi
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: AuraClient-Fabric-1.21.4
-          path: |
-            ${{ env.PROJECT_DIR }}/build/libs/*.jar
-            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
+          path: artifact/*.jar
           if-no-files-found: error
-
-
