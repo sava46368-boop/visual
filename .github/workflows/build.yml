@@ -1,8 +1,9 @@
+
 name: Build Aura Client JAR
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,42 +25,45 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
 
-      - name: Find and extract project ZIP
+      - name: Install unzip
+        run: sudo apt-get update && sudo apt-get install -y unzip
+
+      - name: Extract exact project
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="$(find . -maxdepth 2 -type f -iname 'AURA-CLIENT-FABRIC-1.21.4*.zip' -print -quit)"
-          if [ -z "$ZIP_FILE" ]; then
-            echo 'Project ZIP not found'
+
+          ZIP_FILE="AuraClient-Fabric-1.21.4-merged-killaura-source.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Project ZIP not found: $ZIP_FILE"
             exit 1
           fi
-          mkdir -p extracted-project
+
+          mkdir extracted-project
           unzip -q "$ZIP_FILE" -d extracted-project
+
           PROJECT_DIR="$(find extracted-project -name build.gradle -printf '%h\n' -quit)"
+
           if [ -z "$PROJECT_DIR" ]; then
-            echo 'build.gradle not found in ZIP'
+            echo "build.gradle not found"
             exit 1
           fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Fix Gradle repository mode
-        shell: bash
-        run: |
-          set -euo pipefail
-          SETTINGS_FILE="$(find "$PROJECT_DIR" -maxdepth 2 \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "settings.gradle not found"
-            exit 1
-          fi
-          sed -i 's/RepositoriesMode.PREFER_SETTINGS/RepositoriesMode.PREFER_PROJECT/g; s/RepositoriesMode.FAIL_ON_PROJECT_REPOS/RepositoriesMode.PREFER_PROJECT/g' "$SETTINGS_FILE"
-
       - name: Build mod
-        run: gradle -p "$PROJECT_DIR" build
+        run: gradle -p "$PROJECT_DIR" clean build
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: aura-client-fabric-1.21.4
-          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          name: AuraClient-Fabric-1.21.4
+          path: |
+            ${{ env.PROJECT_DIR }}/build/libs/*.jar
+            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
           if-no-files-found: error
+
