@@ -1,15 +1,88 @@
 
+      
+name: Build Aura Client JAR
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11'
+
+      - name: Install unzip
+        run: sudo apt-get update && sudo apt-get install -y unzip
+
+      - name: Extract project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ZIP_FILE="AuraClient-Fabric-1.21.4-AirStuck-LocalDelay-source.zip"
+
+          test -f "$ZIP_FILE" || {
+            echo "ZIP not found: $ZIP_FILE"
+            exit 1
+          }
+
+          mkdir extracted-project
+          unzip -q "$ZIP_FILE" -d extracted-project
+
+          BUILD_FILE=$(find extracted-project -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)
+
+          if [ -z "$BUILD_FILE" ]; then
+            echo "Gradle build file not found"
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$BUILD_FILE")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
       - name: Fix Loom repositories
         shell: bash
         run: |
           set -euo pipefail
 
-          for file in "$PROJECT_DIR/settings.gradle" "$PROJECT_DIR/settings.gradle.kts"; do
-            if [ -f "$file" ]; then
-              sed -i \
-                -e 's/RepositoriesMode.PREFER_SETTINGS/RepositoriesMode.PREFER_PROJECT/g' \
-                -e 's/RepositoriesMode.FAIL_ON_PROJECT_REPOS/RepositoriesMode.PREFER_PROJECT/g' \
-                "$file"
-              echo "Fixed repository mode in $file"
-            fi
-          done
+          FILE="$PROJECT_DIR/settings.gradle"
+
+          if [ -f "$FILE" ]; then
+            sed -i 's/RepositoriesMode.PREFER_SETTINGS/RepositoriesMode.PREFER_PROJECT/g' "$FILE"
+            sed -i 's/RepositoriesMode.FAIL_ON_PROJECT_REPOS/RepositoriesMode.PREFER_PROJECT/g' "$FILE"
+          fi
+
+      - name: Build mod
+        run: gradle -p "$PROJECT_DIR" clean build
+
+      - name: Prepare JAR
+        shell: bash
+        run: |
+          mkdir -p artifact
+          find "$PROJECT_DIR/build/libs" -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' -exec cp {} artifact/ \;
+          test -n "$(ls -A artifact)"
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: AuraClient-Fabric-1.21.4
+          path: artifact/*.jar
+          if-no-files-found: error
